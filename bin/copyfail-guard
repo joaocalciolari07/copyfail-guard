@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#
+# copyfail-guard - wrapper de entrada
+#
+# Localiza um interpretador Python 3 utilizável e delega a execução
+# ao pacote copyfail_guard, que implementa a detecção e mitigação
+# defensiva para a CVE-2026-31431 ("Copy Fail").
+#
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+REPO_ROOT="$(dirname -- "$SCRIPT_DIR")"
+
+PYTHON_BIN=""
+for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        PYTHON_BIN="$candidate"
+        break
+    fi
+done
+
+if [[ -z "$PYTHON_BIN" ]]; then
+    echo "Erro: nenhum interpretador Python 3 encontrado no PATH." >&2
+    exit 127
+fi
+
+if [[ "$*" == *"--mitigate"* ]] && [[ "$*" != *"--dry-run"* ]] && [[ "$EUID" -ne 0 ]]; then
+    echo "Aviso: --mitigate normalmente requer root; execute com sudo se falhar." >&2
+fi
+
+exec env PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}" "$PYTHON_BIN" -m copyfail_guard.cli "$@"
